@@ -41,7 +41,8 @@ binds {
     XF86Calculator repeat=false hotkey-overlay-title="To do" { spawn "notify-send" "XF86Calculator to do"; }
     XF86HomePage repeat=false hotkey-overlay-title="To do" { spawn "notify-send" "XF86HomePage to do"; }
     XF86Tools repeat=false hotkey-overlay-title="To do" { spawn "notify-send" "XF86Tools to do"; }
-    
+    Mod+L repeat=false hotkey-overlay-title="Lock screen"   { spawn "xfce4-niri" "lock_screen"; }
+
     // The physical power button appears to arrive here as XF86Sleep
     // (KEY_SLEEP) rather than XF86PowerOff, which is why it suspended
     // via zzz. Kept unconfirmed by capture: if the Fn sleep key also
@@ -63,7 +64,6 @@ binds {
     Mod+H     { focus-column-left; }
     Mod+J     { focus-window-down; }
     Mod+K     { focus-window-up; }
-    Mod+L     { focus-column-right; }
 
     Mod+Ctrl+Left  { move-column-left; }
     Mod+Ctrl+Down  { move-window-down; }
