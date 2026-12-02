@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "xfce4-niri"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "lexopt",
  "osal-rs",
@@ -818,7 +818,7 @@ dependencies = [
 
 [[package]]
 name = "xfce4-niri-autostart"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "gtk",
  "osal-rs",
@@ -828,7 +828,7 @@ dependencies = [
 
 [[package]]
 name = "xfce4-niri-lib"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "glib",
  "osal-rs",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "xfce4-niri-service"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "dbus",
  "osal-rs",

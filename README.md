@@ -95,7 +95,7 @@ everything for the current user (no root needed) with:
 This script:
 - builds `xfce4-niri`, `xfce4-niri-service`, `xfce4-niri-autostart` (`cargo build --workspace --release`)
 - installs the binaries into `~/.local/bin` (or `~/bin`, whichever is already on `$PATH`)
-- installs the helper scripts in [scripts](scripts) (e.g. [`xfce4-niri-set-cursor`](#xfce4-niri-set-cursor)) into the same directory
+- installs the helper scripts in [scripts](scripts) (e.g. [`xfce4-niri-set-cursor`](#xfce4-niri-set-cursor), [`xfce4-niri-default-monitor`](#xfce4-niri-default-monitor)) into the same directory
 - installs [xfce4-niri-config/niri](xfce4-niri-config/niri) into `~/.config/niri`, backing up an existing one first
 - installs [xfce4-niri-config/applications](xfce4-niri-config/applications) `.desktop` files into `~/.local/share/applications`
 
@@ -180,6 +180,30 @@ Finally it restarts `xfce4-panel`, if running. Applications that are already
 open pick up the new cursor after a restart. `35-cursor.kdl` is generated:
 don't edit it by hand, rerun the script instead, and remove any other
 `cursor {}` block from the niri config (the script warns if it finds one).
+
+## xfce4-niri-default-monitor
+
+Under niri, *Xfce4 Settings → Display* has no "primary display" setting, so
+`xfce4-niri-default-monitor` sets the default monitor in one go:
+
+```sh
+xfce4-niri-default-monitor        # list the monitors (* marks the current default)
+xfce4-niri-default-monitor DP-2   # make DP-2 the default monitor
+```
+
+It updates, in order:
+
+1. **niri** — moves `focus-at-startup` to the chosen output's block (adding
+   one to `~/.config/niri/niri.d/20-outputs.kdl` if needed), so niri focuses
+   that monitor at startup; validates the result with `niri validate`,
+   reverting the change if niri rejects it.
+2. **xfconf** — `displays` `/<profile>/<output>/Primary` in the `Default` and
+   the active profile.
+3. **xfce4-panel** — panels bound to the previous default monitor
+   (`output-name`) move to the new one.
+
+Finally it restarts `xfce4-panel`, if running. niri applies the new default at
+the next login.
 
 ## niri's keybindings
 

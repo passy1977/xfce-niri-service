@@ -58,7 +58,7 @@ spawn-at-startup "/usr/libexec/polkit-mate-authentication-agent-1"
 
 | Path | Content |
 |---|---|
-| `/usr/bin/` | `xfce4-niri`, `xfce4-niri-service`, `xfce4-niri-autostart`, `startniri`, `xfce4-niri-set-cursor` |
+| `/usr/bin/` | `xfce4-niri`, `xfce4-niri-service`, `xfce4-niri-autostart`, `startniri`, `xfce4-niri-set-cursor`, `xfce4-niri-default-monitor` |
 | `/usr/libexec/xfce4-niri/lock_screen` | swayidle/swaylock wrapper started by `xfce4-niri-service` |
 | `/etc/niri/` | default niri config (`config.kdl`, `niri.d/`, `swaylock/`) |
 | `/usr/share/applications/` | `it.salsi.xfce-niri.AutoStart.desktop` |

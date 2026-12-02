@@ -1,6 +1,6 @@
 # Template file for 'xfce4-niri'
 pkgname=xfce4-niri
-version=0.2.2
+version=0.3.0
 revision=1
 build_style=cargo
 make_build_args="--workspace"
@@ -24,6 +24,7 @@ do_install() {
 	done
 	vbin scripts/startniri
 	vbin scripts/xfce4-niri-set-cursor
+	vbin scripts/xfce4-niri-default-monitor
 
 	vinstall xfce4-niri-config/niri/bin/lock_screen 755 usr/libexec/xfce4-niri
 
