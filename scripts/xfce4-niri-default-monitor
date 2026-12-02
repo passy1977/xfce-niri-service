@@ -1,0 +1,183 @@
+#!/bin/bash
+#
+# xfce4-niri-default-monitor - set the default (primary) monitor of a niri + xfce4 session.
+#
+# Usage:
+#   xfce4-niri-default-monitor            list connected monitors (* = current default)
+#   xfce4-niri-default-monitor OUTPUT     make OUTPUT (e.g. eDP-1, DP-2) the default monitor
+#
+# Updates, in order:
+#   1. niri          moves 'focus-at-startup' to OUTPUT's block (niri.d/20-outputs.kdl)
+#   2. xfconf        displays /Default and active profile: <output>/Primary
+#   3. xfce4-panel   panels bound to the previous default monitor follow OUTPUT
+# and finally restarts xfce4-panel, if running.
+
+set -eu
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+NIRI_DIR="$CONFIG_HOME/niri"
+NIRI_INDEX="$NIRI_DIR/niri.d/_index.kdl"
+NIRI_OUTPUTS="$NIRI_DIR/niri.d/20-outputs.kdl"
+
+warn() {
+    echo "Warning: $*" >&2
+}
+
+have() {
+    command -v "$1" >/dev/null 2>&1
+}
+
+# niri config files that may hold output blocks.
+niri_files() {
+    for f in "$NIRI_DIR/config.kdl" "$NIRI_DIR"/niri.d/*.kdl; do
+        [ -f "$f" ] && echo "$f"
+    done
+}
+
+# Connected outputs, one name per line: from niri if reachable, else from xfconf.
+list_outputs() {
+    if have niri && niri msg outputs >/dev/null 2>&1; then
+        niri msg outputs | sed -n 's/^Output .*(\([^)]*\))$/\1/p'
+    elif have xfconf-query; then
+        xfconf-query -c displays -l 2>/dev/null | sed -n 's|^/Default/\([^/]*\)$|\1|p'
+    fi | sort -u
+}
+
+# Output currently marked 'focus-at-startup' in the niri config, if any.
+current_default() {
+    niri_files | while read -r f; do
+        awk '
+            /^[[:space:]]*output[[:space:]]+"/ { split($0, a, "\""); name = a[2] }
+            /^[[:space:]]*focus-at-startup[[:space:]]*(\/\/.*)?$/ && name != "" { print name; exit }
+            /^[[:space:]]*}/ { name = "" }
+        ' "$f"
+    done | head -n 1
+}
+
+if [ $# -eq 0 ]; then
+    current="$(current_default)"
+    outputs="$(list_outputs)"
+    if [ -z "$outputs" ]; then
+        echo "Error: no monitors found (is niri running?)." >&2
+        exit 1
+    fi
+    while read -r o; do
+        if [ "$o" = "$current" ]; then echo "* $o"; else echo "  $o"; fi
+    done <<< "$outputs"
+    exit 0
+fi
+
+if [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+    sed -n '3,7p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+fi
+
+OUTPUT="$1"
+
+if ! [[ "$OUTPUT" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "Error: invalid output name '$OUTPUT'." >&2
+    exit 1
+fi
+
+if ! list_outputs | grep -qxF "$OUTPUT"; then
+    warn "'$OUTPUT' is not among the known monitors:"
+    list_outputs | sed 's/^/  /' >&2
+fi
+
+PREVIOUS="$(current_default)"
+
+# 1. niri
+# niri reads either the user's config or the packaged one in /etc/niri, never
+# both: when the user has none yet, start it as a copy of the packaged one
+if [ ! -f "$NIRI_DIR/config.kdl" ] && [ -f /etc/niri/niri.d/_index.kdl ]; then
+    mkdir -p "$NIRI_DIR"
+    cp -rn /etc/niri/. "$NIRI_DIR/"
+    echo "niri:      copied /etc/niri to $NIRI_DIR"
+fi
+
+if [ -f "$NIRI_INDEX" ]; then
+    backup="$(mktemp -d)"
+    trap 'rm -rf "$backup"' EXIT
+    cp -a "$NIRI_DIR/config.kdl" "$NIRI_DIR/niri.d" "$backup/" 2>/dev/null || true
+
+    restore() {
+        [ -f "$backup/config.kdl" ] && cp -a "$backup/config.kdl" "$NIRI_DIR/config.kdl"
+        rm -rf "$NIRI_DIR/niri.d"
+        cp -a "$backup/niri.d" "$NIRI_DIR/niri.d"
+    }
+
+    # Only one output may be focused at startup: drop the flag everywhere.
+    niri_files | while read -r f; do
+        sed -i -E '/^[[:space:]]*focus-at-startup[[:space:]]*(\/\/.*)?$/d' "$f"
+    done
+
+    # Add it to OUTPUT's existing block, or append a new block to 20-outputs.kdl.
+    block="$(niri_files | xargs grep -lE "^[[:space:]]*output[[:space:]]+\"$OUTPUT\"[[:space:]]*\{[[:space:]]*$" 2>/dev/null \
+        | head -n 1 || true)"
+    if [ -n "$block" ]; then
+        sed -i -E "0,/^[[:space:]]*output[[:space:]]+\"$OUTPUT\"[[:space:]]*\{[[:space:]]*$/s//&\n    focus-at-startup/" "$block"
+    else
+        if [ ! -f "$NIRI_OUTPUTS" ]; then
+            printf '// niri.d/20-outputs.kdl\n// Reference: https://niri-wm.github.io/niri/Configuration:-Outputs\n' > "$NIRI_OUTPUTS"
+        fi
+        if ! grep -q '^include "20-outputs.kdl"' "$NIRI_INDEX"; then
+            if grep -q '^include "10-inputs.kdl"' "$NIRI_INDEX"; then
+                sed -i '/^include "10-inputs.kdl"/a include "20-outputs.kdl"' "$NIRI_INDEX"
+            else
+                echo 'include "20-outputs.kdl"' >> "$NIRI_INDEX"
+            fi
+        fi
+        printf '\noutput "%s" {\n    focus-at-startup\n}\n' "$OUTPUT" >> "$NIRI_OUTPUTS"
+        block="$NIRI_OUTPUTS"
+    fi
+
+    if have niri && ! niri validate -c "$NIRI_DIR/config.kdl" >/dev/null 2>&1; then
+        restore
+        echo "Error: niri rejected the new config, changes reverted. Run 'niri validate' for details." >&2
+        exit 1
+    fi
+    echo "niri:      $block (focus-at-startup)"
+else
+    warn "$NIRI_INDEX not found, skipping niri."
+fi
+
+if have xfconf-query; then
+    # 2. xfconf displays: Primary flag in the default and the active profile
+    profiles="Default"
+    active="$(xfconf-query -c displays -p /ActiveProfile 2>/dev/null || true)"
+    [ -n "$active" ] && [ "$active" != "Default" ] && profiles="$profiles $active"
+    for p in $profiles; do
+        outs="$(xfconf-query -c displays -l 2>/dev/null | sed -n "s|^/$p/\([^/]*\)$|\1|p")"
+        grep -qxF "$OUTPUT" <<< "$outs" || continue
+        while read -r o; do
+            value=false
+            [ "$o" = "$OUTPUT" ] && value=true
+            xfconf-query -c displays -p "/$p/$o/Primary" -n -t bool -s "$value" \
+                || warn "xfconf-query failed on /$p/$o/Primary."
+        done <<< "$outs"
+        echo "xfconf:    displays /$p/$OUTPUT/Primary"
+    done
+
+    # 3. xfce4-panel: move the panels that sat on the previous default monitor
+    if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$OUTPUT" ]; then
+        xfconf-query -c xfce4-panel -l 2>/dev/null | grep '^/panels/panel-[0-9]*/output-name$' \
+            | while read -r prop; do
+                if [ "$(xfconf-query -c xfce4-panel -p "$prop")" = "$PREVIOUS" ]; then
+                    if xfconf-query -c xfce4-panel -p "$prop" -s "$OUTPUT"; then
+                        echo "panel:     $prop $PREVIOUS -> $OUTPUT"
+                    else
+                        warn "xfconf-query failed on $prop."
+                    fi
+                fi
+            done
+    fi
+else
+    warn "xfconf-query not found, skipping xfconf and xfce4-panel."
+fi
+
+if pgrep -x xfce4-panel >/dev/null 2>&1; then
+    xfce4-panel -r >/dev/null 2>&1 &
+    echo "Restarted xfce4-panel."
+fi
+
+echo "Default monitor set to '$OUTPUT'. niri applies it at the next login."
